@@ -507,6 +507,7 @@ Run Stage 4 on these and nothing else, with these differences:
 - **The tree must be clean** before the first edit (`git status --porcelain --untracked-files=no` empty); otherwise `QUESTION: uncommitted changes in <path>`.
 - **One commit per fix**, in `--apply` order, message `fix: <what the comments asked for>` (plus `$AI_SKILLS_COMMIT_TRAILER`). Record the short sha per fix.
 - **The pre-commit gate** runs as in Stage 4. A command the session may not run counts as `not run`, not as a failure. On a failure: commit nothing more, leave the failed fix's edits in the tree, and say which in `not_fixed`; fixes committed before it stay.
+- **A fix not made commits nothing.** When you keep a commit for it all the same, such as the test it asked for, which passes on the unchanged code, its `not_fixed` entry gives that commit's `sha`. Every commit the run makes is the `sha` of one entry in `fixes` or `not_fixed`.
 - **Never push**, never `git reset`, `checkout`, `restore`, `stash` or `rebase`.
 - **A fix that only changes the MR description** (the comments ask to correct or extend the description, and no file needs to change) has no edit and no commit. Once the commits are made, rewrite the description from `--apply`'s `description`, or `--mr-json`'s when `--apply` has none: change what the comments ask, keep the rest as written, and when it walks through the commits, add the ones this run made. Every such fix shares the one rewrite. A fix that needs code changes is an ordinary fix; when the comments ask the description to change too, that change goes in the same rewrite.
 - **A fix that is a note on a ClickUp ticket** (the comments ask a ticket to record something, and no file and not the MR description needs to change) has no edit and no commit. Find the ticket with `clickup_get_task`, then add the note as a comment on it with `clickup_create_task_comment`: that comment is the fix, and it goes to ClickUp at once. Change nothing else in ClickUp. When the comment tool isn't allowed, the fix goes in `not_fixed`, saying so.
@@ -521,13 +522,14 @@ Run Stage 4 on these and nothing else, with these differences:
             {"discussion_ids": ["4c1e…"], "description": true, "summary": "say the role comes from the repository"},
             {"discussion_ids": ["8e7f…"], "ticket": "BPZ-1500", "ticket_url": "https://app.clickup.com/t/86c1…", "summary": "record why roles come from the repository"},
             {"discussion_ids": ["5b3a…"], "reply": "Roles now come from the repository, in the admin view too.", "summary": "say the admin view reads the repository too"}],
-  "not_fixed": [{"discussion_ids": ["9d02…"], "reason": "tests failed: test_roles.py::test_admin"}],
+  "not_fixed": [{"discussion_ids": ["9d02…"], "reason": "tests failed: test_roles.py::test_admin"},
+                {"discussion_ids": ["3f8d…"], "reason": "already guarded: the form parser refuses a file part; kept only the test", "sha": "5d6e7f8"}],
   "checks": {"lint": "passed|failed|not run", "format": "passed|failed|not run", "tests": "passed|failed|not run"},
   "description": "Closes BPZ-1500\n\nThe role dropdown …"
 }
 ```
 
-Every fix in `--apply` is in `fixes` or in `not_fixed`. A fix in the description has `"description": true`, and no `sha` unless it also made a commit; `description` is then the whole new MR description, as markdown, which the caller puts on the MR. Leave `description` out when no fix is in it. A fix noted in ClickUp has `ticket`, the ticket's id as the comments name it, and `ticket_url`, its ClickUp link, and no `sha`. `summary` is the commit's one line, or the description change's or the note's, for the caller's records; the reply the caller posts comes from `answers.json`. A fix made before also has `reply`, the reply written again, and only `reply` when nothing but the reply changed; no other fix has `reply`.
+Every fix in `--apply` is in `fixes` or in `not_fixed`. A fix in the description has `"description": true`, and no `sha` unless it also made a commit; `description` is then the whole new MR description, as markdown, which the caller puts on the MR. Leave `description` out when no fix is in it. A fix noted in ClickUp has `ticket`, the ticket's id as the comments name it, and `ticket_url`, its ClickUp link, and no `sha`. `summary` is the commit's one line, or the description change's or the note's, for the caller's records; the reply the caller posts comes from `answers.json`. A fix made before also has `reply`, the reply written again, and only `reply` when nothing but the reply changed; no other fix has `reply`. A `not_fixed` entry has `sha` only for a commit it kept.
 
 **End the turn** with `MR !<iid>: 2 fixed, 1 not fixed → <out>`.
 
