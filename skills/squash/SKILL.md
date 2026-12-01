@@ -113,11 +113,13 @@ Sort every commit in `<MERGE_BASE>..HEAD` into one of three kinds. An MR's commi
 
 A fix never leaves its own MR, even when it corrects code from an earlier one. **A fix stays where it is, as its own commit, when a commit between it and its target touches one of its files**, not counting fixes that fold into the same target. Moving it past that commit would conflict.
 
+**Fixes that stay become one commit.** After the folds, an MR's fixes that stay sit next to each other in branch order. Two or more in a row become one commit: the first a `pick`, the rest `fixup`, with a new message. Its subject is `fix(<scope>): <TICKET> apply review feedback`, the scope and ticket ref taken from the MR's logical commits, and its body lists each combined fix's subject. A commit that is not such a fix, such as a `feat` kept as its own commit, ends the run. Nothing moves, so this cannot conflict.
+
 **Reword a target whose message its fixes outgrew.** A fix's message describes a state the squashed history never shows, so it never carries over as written. Read each target's full message against its fixes' bodies. The target gets a new body when, once its fixes are folded in, a claim in its message no longer holds, its diff holds behavior or a design decision its message does not describe, or a fix carries a record the project keeps in commit messages, such as a migration's manual verification. Fixes that leave every claim true need nothing, such as a restyled button. A verification record says what was run, so never rewrite it into a check nobody ran: drop a detail the fold made false, such as a migration's old parent, and keep the rest. The new body is the target's own body with what the fixes brought worked in, written as if the code had always been that way, never as "fixed" or "now". The subject stays.
 
 **Stop and ask the user** when a first-version subject matches no commit or several on the epic, when a linear epic's MR carries no ticket ref, when a later commit names a shared ticket but is not in that MR's last version, when a fix touches none of its MR's files, or when a fix's subject starts with `feat` (scope added after the first version). A `feat` the user keeps counts as a logical commit from then on, so later fixes can fold into it.
 
-Present the map grouped by MR, each fix indented under the commit it folds into, a fix that stays marked with the commit it cannot cross, a reworded target marked `~`, and the count it produces. Show each `~` target's full new message below the map.
+Present the map grouped by MR, each fix indented under the commit it folds into, a fix that stays marked with the commit it cannot cross, a run of fixes that stay indented under the new subject of the one commit they become, a reworded target marked `~`, and the count it produces. Show each `~` target's full new message below the map.
 
 ```
 (epic)  53ed5028e chore(skills): add the orderbevestiging skill
@@ -131,11 +133,11 @@ Present the map grouped by MR, each fix indented under the commit it folds into,
 19 commits in, 12 out
 ```
 
-**The squashed epic is exactly the map's unindented lines, one commit each, same subjects, same order.** Only the indented fixes disappear into the commit above them, and only `~` lines get a new body. There is no alternative grouping to offer. Wait for confirmation unless `yolo`.
+**The squashed epic is exactly the map's unindented lines, one commit each, same subjects, same order**, except a combined run's new subject. Only the indented fixes disappear into the commit above them, and only `~` lines get a new body. There is no alternative grouping to offer. Wait for confirmation unless `yolo`.
 
 ### Step 3E: Fold
 
-One `git rebase -i <MERGE_BASE>` pass with the `GIT_SEQUENCE_EDITOR` mechanics of Step 3. The only edits are turning a fix's `pick` into `fixup`, moving it to sit after its target and that target's earlier fixes, and adding Step 3's `exec git commit --amend --quiet -F <msgfile>` line after each `~` target's last fixup, with its approved message in the file. A commit left out of the todo is dropped.
+One `git rebase -i <MERGE_BASE>` pass with the `GIT_SEQUENCE_EDITOR` mechanics of Step 3. The only edits are turning a fix's `pick` into `fixup`, moving it to sit after its target and that target's earlier fixes, and adding Step 3's `exec git commit --amend --quiet -F <msgfile>` line after each `~` target's last fixup, with its approved message in the file. A run of fixes that stay keeps its place: its first fix stays a `pick`, the rest become `fixup`, and the same `exec` line after the last one sets its new message. A commit left out of the todo is dropped.
 
 **Linear epic:** write the todo yourself, every commit in `<MERGE_BASE>..HEAD` in epic order.
 
@@ -196,14 +198,14 @@ For an unattended caller (reviewstation) landing an approved MR: it folds the MR
 
 - **Logical commit:** its subject is in `--commits`.
 - **Fix:** every other commit. It folds into the latest logical commit before it that touches one of its files, and Step 2E's rule for a fix that stays where it is applies as written.
-- **Kept fix:** a fix that stays where it is, one that touches no logical commit's files, and one whose subject starts with `feat` (scope added after the first version, which its reviewer read as a commit of its own). It stays a `pick`, unfolded, and the merge goes ahead.
+- **Kept fix:** a fix that stays where it is, one that touches no logical commit's files, and one whose subject starts with `feat` (scope added after the first version, which its reviewer read as a commit of its own). It stays unfolded, and the merge goes ahead. Kept fixes in a row combine into one commit, as Step 2E's rule for fixes that stay says; a kept `feat` ends the run.
 
 Step 2E's reword rule applies as written. Stop with `QUESTION:` when a `--commits` subject matches no commit or several.
 
 **Output**, in `--out`, nothing written anywhere else:
 
-1. **`squash-msg-<target sha>.txt`**, one per reworded target: its whole new message.
-2. **`squash-todo.txt`**: Step 3E's linear todo, every commit in `<BASE>..HEAD` in branch order, with full SHAs. After each reworded target's last `fixup`, add `exec git commit --amend --quiet --no-verify -F <absolute path of its message file>`. That amend changes only the message, and a project's pre-commit hook (one that needs its containers running, say) would stop an unattended rebase for nothing.
+1. **`squash-msg-<target sha>.txt`**, one per reworded target and one per combined run, named after the run's first fix: its whole new message.
+2. **`squash-todo.txt`**: Step 3E's linear todo, every commit in `<BASE>..HEAD` in branch order, with full SHAs. After each reworded target's last `fixup`, and each combined run's last `fixup`, add `exec git commit --amend --quiet --no-verify -F <absolute path of its message file>`. That amend changes only the message, and a project's pre-commit hook (one that needs its containers running, say) would stop an unattended rebase for nothing.
 3. **`squash.json`**, written **last**:
 
    ```json
@@ -211,13 +213,13 @@ Step 2E's reword rule applies as written. Stop with `QUESTION:` when a `--commit
      "spec": 1,
      "base": "<BASE>",
      "head": "<diff_refs.head_sha>",
-     "folds": [{"sha": "<fix>", "subject": "fix: ...", "into": "<target>"}],
+     "folds": [{"sha": "<fix>", "subject": "fix: ...", "into": "<target, or a combined run's first fix>"}],
      "kept": [{"sha": "<fix>", "subject": "fix: ...", "reason": "crosses 5b146139f, which touches the same file"}],
      "reworded": ["<target>"]
    }
    ```
 
-   No fix to fold (none at all, or every one kept) → `"folds": []` and no todo file. The caller then merges without rewriting anything.
+   No fix to fold and no run of two kept fixes to combine → `"folds": []` and no todo file. The caller then merges without rewriting anything.
 
 The caller runs `GIT_SEQUENCE_EDITOR="cp <out>/squash-todo.txt" GIT_EDITOR=true git rebase -i <BASE>`, then Step 4's `git diff --quiet <head> HEAD`. On a conflict or any difference it aborts the rebase, puts the branch back on `head` and merges nothing.
 
