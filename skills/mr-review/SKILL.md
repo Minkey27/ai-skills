@@ -41,6 +41,7 @@ Ticket lookup also needs a tracker MCP in the session (Step 2); without one the 
 - **Curation is two terminal prompts after a turn break** (Step 7c). Print the whole write-up, **end the turn**, then ask two sequential numbered prompts in a later turn: Recommended first, wait, then Optional. Never one combined list.
 - **Write-ups go to a file and to the terminal**, whatever the count: meta block, counts, discrepancy report, overview table, every finding block. The user reads it in the terminal; the file is the record.
 - **`Content-Type` header is mandatory** on `glab api ... --input -`; without it GitLab returns HTTP 415. Position-payload rules and a worked example: [references/glab-diff-notes.md](references/glab-diff-notes.md). Don't re-derive them.
+- **Steps 5 and 6 always run**, however small the diff, whatever you already saw in it, and when the review will find nothing. Reading the diff yourself is not the review: Step 5 dispatches the reviewer, Step 6 verifies its findings with sub-agents. Skipping them because it looks quicker is the failure this rule is for.
 - **Verification sub-agents read the actual files** at the MR tip, not summaries — that is the only way to catch hallucinated or stale findings.
 - **Honor `--dry-run`** (`/mr-review --dry-run`, or "dry run" in the message): build the payloads, print them as the receipt, POST nothing.
 - **Honor `--headless`** (`/mr-review --headless --mr-json <path> --out <dir> [--since <sha> --prior <file>]`): an unattended caller that gates and posts itself. No `glab`, no questions, no gate, no posting; two files written, then stop. Where it conflicts with a rule above, [Headless mode](#headless-mode---headless) wins.
@@ -150,6 +151,8 @@ Flag: claims the diff doesn't deliver (a ticket acceptance criterion, or a claim
 ```
 Skill: requesting-code-review
 ```
+
+Use the `requesting-code-review` that ships with this skill: from the same plugin when this one runs from a plugin (`reviewstation:mr-review` → `reviewstation:requesting-code-review`), not another plugin's skill of that name, such as `superpowers:requesting-code-review`.
 
 Pass `BASE_SHA`/`HEAD_SHA` from Step 1. Reviewer template: `DESCRIPTION` = the intent summary; `PLAN_OR_REQUIREMENTS` = the ticket goal when confidence ≥ Medium, otherwise state that none were available.
 
@@ -437,7 +440,7 @@ For an unattended caller: a local daemon running `claude -p --permission-mode do
 | 2 | Branch name is the JSON's `source_branch` (HEAD is detached). No ticket → don't ask; continue, "ticket unavailable". ClickUp lookup (`clickup_get_task` / `clickup_search`) still runs. |
 | 3 | Unchanged. |
 | 4 | Build the intent summary (the reviewer needs it); skip the discrepancy flags and `D` findings. The caller runs its own description check. |
-| 5–6 | Unchanged. |
+| 5–6 | Unchanged, and never skipped: run the reviewer and the verification sub-agents however small the diff (see Hard rules). |
 | 7 | Classify (7b) and build the 7a write-up as usual, without the discrepancy report, written to `<out>/review.md`. No `$GITDIR` file, no terminal hand-over, no 7c. |
 | 8–9 | Don't run. Nothing is posted. |
 
